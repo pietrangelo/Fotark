@@ -94,7 +94,7 @@ def prova(apk):
     shell(f"mkdir -p /mnt/media_rw/{uuid}/PROVA")
 
     adb("install", "-r", apk)
-    shell(f"am start -W -n {APP}/.Principale --el megabyte 64 --el minuti 1")
+    shell(f"am start -W -n {APP}/.Principale --el megabyte 64 --el minuti 1 --el riempi 128")
     tocca("Allow", "Consenti", obbligatorio=False, attesa=15)
     tocca("1. Scegli la chiavetta")
     tocca("PROVA")
@@ -102,7 +102,7 @@ def prova(apk):
     tocca("Allow")
     aspetta("Chiavetta scelta", 20)
 
-    tocca("2. Prove rapide (S6, S3, S2, S1)")
+    tocca("2. Prove rapide (S6, S3, S2, S1, osservazioni)")
     aspetta("Prove rapide: FINE", 300)
     shell(f"sm unmount {ident}")
     time.sleep(3)
@@ -114,6 +114,9 @@ def prova(apk):
     aspetta("S5: FINE", 300)
     tocca("5. Schermo spento, 60 minuti (S4)")
     aspetta("S4: FINE", 300)
+    tocca("8. Capacità vera: riempie la chiavetta (facoltativa)")
+    tocca("Sì")
+    aspetta("Capacità: FINE", 300)
     tocca("7. Stacca durante la copia (facoltativa)")
     aspetta("DISTACCO: scrivo", 30)
     time.sleep(5)
@@ -122,8 +125,14 @@ def prova(apk):
     # Se Android ha chiuso l'app, il rapporto lo dice alla riapertura.
     shell(f"am start -W -n {APP}/.Principale")
     time.sleep(4)
+    shell(f"sm mount {ident}")
+    time.sleep(5)
+    tocca("3. Controllo dopo aver ricollegato")
+    aspetta("OSS5 dopo il distacco", 120)
 
     testo = rapporto()
+    if "NON SUPERATA" in testo or testo.count("SUPERATA") < 5:
+        raise RuntimeError("Una prova sulle osservazioni non è superata o manca")
     if "ERRORE" in testo or "S3 100 rinomine: 0 errori" not in testo:
         raise RuntimeError("Il rapporto contiene errori")
     if "DISTACCO: l'app" not in testo and "Distacco INTERROTTA" not in testo:

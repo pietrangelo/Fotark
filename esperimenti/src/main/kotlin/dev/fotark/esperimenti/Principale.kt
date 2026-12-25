@@ -37,12 +37,17 @@ class Principale : Activity() {
             colonna.addView(Button(this).apply { text = etichetta; isAllCaps = false; setOnClickListener { azione() } })
 
         pulsante("1. Scegli la chiavetta") { scegli() }
-        pulsante("2. Prove rapide (S6, S3, S2, S1)") { avvia("Prove rapide", true) { it.rapide() } }
+        pulsante("2. Prove rapide (S6, S3, S2, S1, osservazioni)") { avvia("Prove rapide", true) { it.rapide() } }
         pulsante("3. Controllo dopo aver ricollegato") { avvia("Controllo", false) { it.dopoRicollegamento() } }
         pulsante("4. Velocità, 10 GB (S5)") { avvia("S5", true) { it.s5(intent.getLongExtra("megabyte", 10_240)) } }
         pulsante("5. Schermo spento, 60 minuti (S4)") { avvia("S4", true) { it.s4(intent.getLongExtra("minuti", 60), false) } }
         pulsante("6. Come 5, con blocco CPU (solo se 5 fallisce)") { avvia("S4 con blocco CPU", true) { it.s4(intent.getLongExtra("minuti", 60), true) } }
         pulsante("7. Stacca durante la copia (facoltativa)") { avvia("Distacco", true) { it.distacco() } }
+        pulsante("8. Capacità vera: riempie la chiavetta (facoltativa)") {
+            chiedi("La prova riempie tutto lo spazio libero e può durare ore. Continuare?") {
+                avvia("Capacità", true) { it.capacita(intent.getLongExtra("riempi", Long.MAX_VALUE)) }
+            }
+        }
         pulsante("Condividi il rapporto") { condividi() }
         pulsante("Interrompi la prova") { Lavoro.interrompi("pulsante") }
         pulsante("Cancella i file di prova dalla chiavetta") {
@@ -85,10 +90,12 @@ class Principale : Activity() {
     }
 
     private fun scegli() {
-        val unita = getSystemService(StorageManager::class.java).storageVolumes
-            .firstOrNull { it.isRemovable && it.state == "mounted" }
+        val rimovibili = getSystemService(StorageManager::class.java).storageVolumes.filter { it.isRemovable }
+        val unita = rimovibili.firstOrNull { it.state == "mounted" }
         if (unita == null) {
-            Rapporto.riga("Nessuna chiavetta trovata: Android non la vede o non riconosce il formato")
+            // Osservazione 6: distinguere "non c'e'" da "c'e', ma il formato non si legge".
+            Rapporto.riga("OSS6 nessuna chiavetta utilizzabile. Android vede: " +
+                rimovibili.joinToString { "${it.getDescription(this)} (${it.state})" }.ifEmpty { "nessuna unità" })
             return
         }
         @Suppress("DEPRECATION")

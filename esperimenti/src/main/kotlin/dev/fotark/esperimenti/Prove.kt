@@ -19,6 +19,9 @@ import java.util.UUID
 private const val CARTELLA = "FotarkProva"
 private const val SEGNO = "prova.txt"
 
+/** File definitivi tenuti sulla chiavetta durante la prova di distacco. */
+private const val TENUTI = 5
+
 /** 14 agosto 2020, 10:15:00 UTC: una data riconoscibile e ben diversa da oggi. */
 private const val DATA_VECCHIA = 1597400100L
 
@@ -52,12 +55,12 @@ class Prove(private val c: Context, albero: Uri) {
         }
     }
 
-    // ---- S6, S3, S2, S1 in sequenza -------------------------------------------------------
+    // ---- S6, S3, S2, S1 e osservazioni in sequenza -------------------------------------------------------
 
     fun rapide() {
         descriviUnita()
         for ((nome, prova) in listOf<Pair<String, () -> Unit>>(
-            "S6" to ::s6prepara, "S3" to ::s3, "S2" to ::s2, "S1" to ::s1)) {
+            "S6" to ::s6prepara, "S3" to ::s3, "S2" to ::s2, "S1" to ::s1, "OSS" to ::osservazioni)) {
             Rapporto.stato = "$nome in corso…"
             // Un errore in una prova non deve nascondere le altre.
             try {
@@ -266,6 +269,105 @@ class Prove(private val c: Context, albero: Uri) {
         }
     }
 
+    // ---- Osservazioni sulla specifica (docs/esperimenti.md) ---------------------------------
+
+    /**
+     * Prepara tre copie che superano la verifica immediata. Due vengono poi alterate di un byte,
+     * a parita' di dimensione: il controllo dopo il ricollegamento deve accorgersene da solo.
+     */
+    private fun osservazioni() {
+        val d = nuovaCartella("Osservazioni")
+        val registro = StringBuilder()
+        for ((nome, conNomeFinale) in listOf("buona" to false, "rovinata" to false, "vecchia" to true)) {
+            val f = a.crea(d, "$nome.jpg.part")
+            val sha = a.scrivi(f, MB.toLong(), 700L + nome.length)
+            val valida = a.leggi(f, Lettura.NORMALE).impronta == sha
+            val uri = if (conNomeFinale) a.rinomina(f, "$nome.jpg") else f
+            registro.append("$nome.jpg $sha\n")
+            if (nome != "buona") altera(uri)
+            r("OSS $nome: verifica immediata superata $valida${if (nome == "buona") "" else ", poi alterata di un byte"}")
+        }
+        File(c.filesDir, "oss.txt").writeText(registro.toString())
+    }
+
+    private fun altera(uri: Uri) = a.apri(uri, "rw").use { p ->
+        val b = ByteArray(1)
+        android.system.Os.pread(p.fileDescriptor, b, 0, 1, 500_000)
+        b[0] = (b[0].toInt() xor 1).toByte()
+        android.system.Os.pwrite(p.fileDescriptor, b, 0, 1, 500_000)
+        android.system.Os.fsync(p.fileDescriptor)
+    }
+
+    private fun impronteAttese(file: String): Map<String, String> =
+        File(c.filesDir, file).takeIf { it.exists() }?.readLines().orEmpty()
+            .filter { it.count { ch -> ch == ' ' } == 1 }
+            .associate { it.substringBefore(' ') to it.substringAfter(' ') }
+
+    private fun controllaOsservazioni(d: Uri) {
+        val attese = impronteAttese("oss.txt")
+        val temporanei = a.elenca(d).filter { it.nome.endsWith(".part") }
+        if (temporanei.isEmpty()) {
+            r("OSS2 gia' controllata in un ricollegamento precedente")
+        } else {
+            // Osservazione 2: il nome definitivo arriva solo dopo la verifica.
+            for (v in temporanei) {
+                val finale = v.nome.removeSuffix(".part")
+                if (a.leggi(v.uri, Lettura.NORMALE).impronta == attese[finale]) a.rinomina(v.uri, finale) else a.elimina(v.uri)
+            }
+            val nomi = a.elenca(d).map { it.nome }.sorted()
+            val ok = nomi == listOf("buona.jpg", "vecchia.jpg")
+            r("OSS2 nome definitivo solo dopo la verifica: ${if (ok) "SUPERATA" else "NON SUPERATA"} (sulla chiavetta: $nomi)")
+        }
+        // Osservazioni 1 e 3: il registro dice "verificata", solo la rilettura scopre il danno.
+        val v = a.elenca(d).first { it.nome == "vecchia.jpg" }
+        val scoperta = a.leggi(v.uri, Lettura.NORMALE).impronta != attese["vecchia.jpg"]
+        r("OSS1/3 copia rovinata dopo la verifica: dimensione invariata ${v.byte == MB.toLong()}, " +
+            "scoperta rileggendo la copia: ${if (scoperta) "SUPERATA" else "NON SUPERATA"}")
+    }
+
+    /** Osservazione 5: dopo un distacco, ogni file con nome definitivo deve essere integro. */
+    private fun controllaDistacco(d: Uri) {
+        val attese = impronteAttese("distacco.txt")
+        val voci = a.elenca(d)
+        val (parziali, finali) = voci.partition { it.nome.endsWith(".part") }
+        val rotti = finali.filter { v ->
+            runCatching { a.leggi(v.uri, Lettura.NORMALE).impronta }.getOrNull() != attese[v.nome]
+        }.map { it.nome }
+        val mancanti = attese.keys.toList().dropLast(1).takeLast(TENUTI - 1) - finali.map { it.nome }.toSet()
+        r("OSS5 dopo il distacco: ${finali.size} file definitivi, ${parziali.size} .part, " +
+            "definitivi rovinati $rotti, spariti $mancanti: ${if (rotti.isEmpty() && mancanti.isEmpty()) "SUPERATA" else "NON SUPERATA"}")
+    }
+
+    /**
+     * Osservazione 1: riempie la chiavetta e poi rilegge tutto. E' il solo modo di scoprire
+     * una capacita' falsa: 10 GB non bastano se la memoria reale e' piu' grande.
+     */
+    fun capacita(limite: Long) {
+        descriviUnita()
+        val d = nuovaCartella("Capacita")
+        val segno = a.elenca(base()).first { it.nome == SEGNO }.uri
+        val totale = minOf(limite, a.spazioLibero(segno) / MB - 64)
+        r("OSS1 capacita': scrivo $totale MB e poi li rileggo")
+        val fatti = mutableListOf<Pair<Uri, String>>()
+        var scritti = 0L
+        var subito = 0
+        while (scritti < totale) {
+            val n = minOf(1024L, totale - scritti)
+            val f = a.crea(d, "C_%05d.part".format(fatti.size))
+            val sha = a.scrivi(f, n * MB, 900_000L + fatti.size) { battito("Capacita': scritti $scritti di $totale MB") }
+            if (runCatching { a.leggi(f, Lettura.SENZA_MEMORIA).impronta }.getOrNull() != sha) subito++
+            fatti += f to sha
+            scritti += n
+        }
+        val persi = fatti.indices.filter { i ->
+            battito("Capacita': controllo finale ${i + 1} di ${fatti.size}")
+            runCatching { a.leggi(fatti[i].first, Lettura.SENZA_MEMORIA).impronta }.getOrNull() != fatti[i].second
+        }
+        r("OSS1 capacita': $scritti MB in ${fatti.size} file, errori subito dopo la scrittura $subito, " +
+            "errori alla rilettura finale ${persi.size}: ${if (persi.isEmpty()) "SUPERATA" else "NON SUPERATA, file $persi"}")
+        a.elimina(d)
+    }
+
     // ---- Dopo il ricollegamento ------------------------------------------------------------
 
     fun dopoRicollegamento() {
@@ -300,6 +402,8 @@ class Prove(private val c: Context, albero: Uri) {
             presenti[nome]?.let { v -> a.leggi(v.uri, Lettura.NORMALE).impronta == sha } ?: false
         }
         r("S3 dopo il ricollegamento: $giusti file rinominati su ${attesi.size} presenti e uguali")
+        cartelle["Osservazioni"]?.let { controllaOsservazioni(it) }
+        cartelle["Distacco"]?.let { controllaDistacco(it) }
     }
 
     // ---- S5 ----------------------------------------------------------------------------------
@@ -445,14 +549,20 @@ class Prove(private val c: Context, albero: Uri) {
 
     fun distacco() {
         val d = nuovaCartella("Distacco")
+        val impronte = File(c.filesDir, "distacco.txt").apply { writeText("") }
         r("DISTACCO: scrivo in continuazione. Stacca la chiavetta adesso.")
         val fine = SystemClock.elapsedRealtime() + 5 * 60_000
         try {
             var i = 0
+            val finali = ArrayDeque<Uri>()
             while (SystemClock.elapsedRealtime() < fine) {
-                val f = a.crea(d, "distacco_$i.part")
-                a.scrivi(f, 64L * MB, i.toLong()) { battito("Distacco: scrittura in corso, stacca la chiavetta") }
-                a.elimina(f)
+                val nome = "distacco_$i.jpg"
+                val f = a.crea(d, "$nome.part")
+                val sha = a.scrivi(f, 16L * MB, i.toLong()) { battito("Distacco: scrittura in corso, stacca la chiavetta") }
+                // Annotata prima della rinomina: se l'app muore in mezzo, il file finale resta controllabile.
+                impronte.appendText("$nome $sha\n")
+                finali += a.rinomina(f, nome)
+                if (finali.size > TENUTI) a.elimina(finali.removeFirst())
                 i++
             }
             r("DISTACCO: la chiavetta non e' stata staccata entro 5 minuti")

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.fotark.esperimenti"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "m0-1"
+        versionCode = 2
+        versionName = "m0-2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

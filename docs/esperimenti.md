@@ -21,9 +21,10 @@ Quattro giri: ogni telefono con ogni chiavetta. In ogni giro:
 5. Premi **4** e aspetta "S5: FINE". Con una chiavetta lenta può servire un'ora o più.
 6. Premi **5**, spegni lo schermo e non toccare il telefono per 60 minuti. Il telefono non deve essere in carica.
 7. Solo se **5** si interrompe o rallenta: premi **6** e ripeti.
-8. Facoltativa: premi **7** e stacca la chiavetta mentre scrive. Poi riapri l'app.
-9. Premi **Condividi il rapporto** e invialo nella conversazione del progetto.
-10. Premi **Cancella i file di prova** e poi **Ricomincia il rapporto**, prima del giro successivo.
+8. Facoltativa: premi **7** e stacca la chiavetta mentre scrive. Poi riapri l'app, ricollega la chiavetta e premi **3**.
+9. Facoltativa, almeno una volta con la chiavetta economica: premi **8**. Riempie tutto lo spazio libero e può durare ore.
+10. Premi **Condividi il rapporto** e invialo nella conversazione del progetto.
+11. Premi **Cancella i file di prova** e poi **Ricomincia il rapporto**, prima del giro successivo.
 
 Se il tempo è poco, i passi da 1 a 3 su entrambi i telefoni bastano per decidere S1, S2, S3 e una parte di S6.
 
@@ -41,6 +42,22 @@ Se il tempo è poco, i passi da 1 a 3 su entrambi i telefoni bastano per decider
 **Limite di S2.** Le misure provano che i dati non vengono dalla memoria del telefono. Non escludono la piccola memoria interna della chiavetta, che si azzera solo togliendo l'alimentazione.
 
 **Limite di S4.** Il limite di 6 ore di Android per questo tipo di servizio non viene raggiunto da una prova di 60 minuti.
+
+## Prove nate dalle osservazioni
+
+I numeri sono quelli della sezione "Osservazioni sulla specifica". Nel rapporto compaiono come `OSS`.
+
+| Osservazione | Prova nell'app | Pulsanti |
+|---|---|---|
+| 1. Capacità falsa | Riempie la chiavetta e rilegge tutto; inoltre S5 rilegge tutti i file alla fine | 8, 4 |
+| 1 e 3. Copia rovinata dopo la verifica, registro che la dà per buona | Altera un byte di una copia già verificata, a parità di dimensione: la rilettura deve scoprirlo | 2, poi 3 |
+| 2. Nome definitivo solo dopo la verifica | Due `.part`, uno alterato: dopo il ricollegamento solo quello integro riceve il nome definitivo | 2, poi 3 |
+| 4. `WAKE_LOCK` | S4 senza e con blocco CPU | 5, 6 |
+| 5. Distacco durante la copia | Scrive e rinomina di continuo: dopo il distacco ogni file definitivo deve essere integro; registra se Android chiude l'app | 7, poi 3 |
+| 6. Formato non leggibile | Se la chiavetta non è utilizzabile, scrive come la vede Android | 1 |
+| 7. Licenza | Non si può provare: è una decisione | |
+
+Queste prove controllano telefoni e chiavette, non il codice di Fotark, che nasce in M1. Lì le osservazioni 1, 2 e 3, se approvate, diventano test automatici del dominio accanto a I1-I4 e I7.
 
 ## Risultati
 
