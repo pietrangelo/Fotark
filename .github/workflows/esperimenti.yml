@@ -7,10 +7,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: esperimenti-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   app-di-prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: esperimenti
@@ -48,18 +52,44 @@ jobs:
           path: esperimenti/fotark-prove-m0.apk
           archive: false
 
+  emulatore:
+    needs: app-di-prova
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: esperimenti
+    env:
+      # Senza questo avdmanager ed emulator cercano il dispositivo in cartelle diverse.
+      ANDROID_AVD_HOME: /home/runner/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: fotark-prove-m0.apk
+          path: esperimenti
+          skip-decompress: true
+
       - name: Avvia l'emulatore
+        timeout-minutes: 12
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           img="system-images;android-35;google_apis;x86_64"
           (yes || true) | sdkmanager --install "$img" emulator platform-tools > /dev/null
           echo no | avdmanager create avd -n prova -k "$img" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd prova -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulatore.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
-          timeout 420 bash -c "until [ \"\$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          pronto() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+          for _ in $(seq 120); do pronto && break; sleep 3; done
+          if ! pronto; then
+            t=$(tail -40 /tmp/emulatore.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Emulatore non avviato::$t"; exit 1
+          fi
 
       - name: Prova in emulatore
+        timeout-minutes: 25
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           python3 prova-emulatore.py fotark-prove-m0.apk
