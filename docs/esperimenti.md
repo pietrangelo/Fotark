@@ -59,6 +59,15 @@ I numeri sono quelli della sezione "Osservazioni sulla specifica". Nel rapporto 
 
 Queste prove controllano telefoni e chiavette, non il codice di Fotark, che nasce in M1. Lì le osservazioni 1, 2 e 3, se approvate, diventano test automatici del dominio accanto a I1-I4 e I7.
 
+## Prova generale in emulatore
+
+Eseguita il 25 dicembre 2026 su Android 15 con un disco FAT32 virtuale: tutte le prove arrivano in fondo e quelle sulle osservazioni risultano superate. Serve solo a sapere che l'app funziona: **non vale come risultato di M0**. Indica però cosa guardare sui telefoni:
+
+- La lettura normale ha preso dal disco solo 69 MB su 128: il dubbio di S2 è fondato. La lettura diretta e quella dopo lo scarto li hanno presi tutti e 128.
+- Il valore "già in memoria" era 100% anche quando i dati arrivavano dal disco: non è affidabile. Per S2 conta "letti dal supporto".
+- Se il nome esiste già, la rinomina non fallisce: Android assegna un altro nome, per esempio `Foto (1).jpg`. Fotark dovrà controllare sempre il nome ottenuto.
+- Nessuno dei due metodi ha potuto impostare la data di modifica. Al ripristino, la data di scatto è rimasta solo nella foto con EXIF.
+
 ## Risultati
 
 Da compilare con i rapporti.
