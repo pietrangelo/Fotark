@@ -1,0 +1,65 @@
+name: Esperimenti M0
+
+on:
+  pull_request:
+    paths: ["esperimenti/**", ".github/workflows/esperimenti.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  app-di-prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: esperimenti
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Compila
+        run: |
+          set -o pipefail
+          if ! ./gradlew --console=plain assembleDebug 2>&1 | tee build.log; then
+            t=$(grep -vE '^> Task|^$' build.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Compilazione::$t"; exit 1
+          fi
+          mv build/outputs/apk/debug/*.apk fotark-prove-m0.apk
+
+      - name: Permessi ammessi
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump permissions fotark-prove-m0.apk | grep "^uses-permission" | sed "s/.*name='\([^']*\)'.*/\1/" | sort > permessi.txt
+          cat permessi.txt
+          diff permessi.txt - <<'FINE'
+          android.permission.FOREGROUND_SERVICE
+          android.permission.FOREGROUND_SERVICE_DATA_SYNC
+          android.permission.POST_NOTIFICATIONS
+          android.permission.WAKE_LOCK
+          FINE
+
+      - name: App da installare
+        uses: actions/upload-artifact@v7
+        with:
+          path: esperimenti/fotark-prove-m0.apk
+          archive: false
+
+      - name: Avvia l'emulatore
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          img="system-images;android-35;google_apis;x86_64"
+          (yes || true) | sdkmanager --install "$img" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n prova -k "$img" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd prova -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulatore.log 2>&1 &
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 420 bash -c "until [ \"\$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+
+      - name: Prova in emulatore
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python3 prova-emulatore.py fotark-prove-m0.apk
